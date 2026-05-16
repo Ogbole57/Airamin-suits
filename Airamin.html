@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+  <title>Airamin Suits | Luxury Hotel with Chatbot & Contact</title>
+  <!-- Tailwind + FontAwesome + Google Fonts + Chart.js + Leaflet (Map) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    * { font-family: 'Inter', sans-serif; transition: background-color 0.2s, color 0.2s; }
+    body { background: #f4f7fc; }
+    body.dark { background: #0f172a; color: #e2e8f0; }
+    body.dark .bg-white, body.dark .bg-gray-50, body.dark .bg-gray-100, body.dark .bg-amber-50,
+    body.dark .bg-gradient-to-r.from-gray-800, body.dark .border, body.dark .shadow-md,
+    body.dark .rounded-xl, body.dark .bg-opacity-90 { background-color: #1e293b !important; color: #f1f5f9 !important; border-color: #334155 !important; }
+    body.dark .bg-amber-600, body.dark .bg-amber-700 { background-color: #b45309 !important; }
+    /* Sticky header additional polish */
+    .sticky-header {
+      transition: box-shadow 0.2s ease, background-color 0.2s;
+    }
+    .sticky-header.stuck {
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.08);
+    }
+    .status-badge { @apply px-2.5 py-1 rounded-full text-xs font-semibold shadow-sm; }
+    .modal { transition: opacity 0.25s ease; backdrop-filter: blur(4px); }
+    .card-hover { transition: transform 0.2s, box-shadow 0.2s; }
+    .card-hover:hover { transform: translateY(-4px); box-shadow: 0 20px 25px -12px rgba(0,0,0,0.15); }
+    .toast-slide { animation: slideInRight 0.3s forwards; }
+    @keyframes slideInRight { from { opacity: 0; transform: translateX(40px); } to { opacity: 1; transform: translateX(0); } }
+    #map { height: 240px; border-radius: 1rem; z-index: 1; }
+    .leaflet-container { border-radius: 1rem; }
+    /* Chatbot styles */
+    .chat-window { transition: all 0.3s ease; transform: scale(0.95); opacity: 0; visibility: hidden; }
+    .chat-window.open { transform: scale(1); opacity: 1; visibility: visible; }
+    .chat-messages { scroll-behavior: smooth; }
+    .chat-bubble-user { background: #f59e0b; color: white; border-radius: 18px 18px 4px 18px; }
+    .chat-bubble-bot { background: #e5e7eb; color: #1f2937; border-radius: 18px 18px 18px 4px; }
+    body.dark .chat-bubble-bot { background: #374151; color: #f3f4f6; }
+    body.dark .chat-bubble-user { background: #d97706; }
+    .typing-indicator span { animation: blink 1.4s infinite both; }
+    .typing-indicator span:nth-child(2) { animation-delay: 0.2s; }
+    .typing-indicator span:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes blink { 0% { opacity: 0.2; } 20% { opacity: 1; } 100% { opacity: 0.2; } }
+  </style>
+</head>
+<body class="antialiased">
+
+<!-- STICKY HEADER with improved brand contrast - fixed at top on scroll -->
+<div class="sticky top-0 z-50 bg-white dark:bg-gray-800 rounded-b-2xl shadow-md border-l-8 border-amber-600 sticky-header" id="mainHeader">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 md:py-6">
+    <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+      <div class="flex items-center gap-3">
+        <div class="bg-amber-100 dark:bg-amber-900 p-3 rounded-full"><i class="fas fa-hotel text-3xl text-amber-700 dark:text-amber-300"></i></div>
+        <div>
+          <!-- IMPROVED CONTRAST: Airamin (near-black/dark), Suits (rich amber) -->
+          <h1 class="text-3xl md:text-4xl font-extrabold tracking-tight">
+            <span class="text-gray-900 dark:text-white">Airamin</span> 
+            <span class="text-amber-700 dark:text-amber-400">Suits</span>
+          </h1>
+          <p class="text-gray-600 dark:text-gray-300 text-sm flex items-center gap-2 mt-1"><i class="fas fa-location-dot text-amber-600 dark:text-amber-400"></i> Gold Club Road, Rayfield, Jos, Plateau State</p>
+        </div>
+      </div>
+      <div class="flex gap-3 items-center flex-wrap">
+        <div id="liveClock" class="text-sm font-mono bg-amber-100 dark:bg-amber-900/60 px-3 py-1 rounded-full text-amber-800 dark:text-amber-200"><i class="far fa-clock"></i> <span id="clockDisplay">--:--:--</span></div>
+        <button id="darkModeToggle" class="bg-gray-200 hover:bg-gray-300 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-800 dark:text-white px-3 py-2 rounded-xl transition"><i class="fas fa-moon"></i> <span id="darkModeText">Dark</span></button>
+        <button id="adminLoginBtn" class="bg-amber-600 hover:bg-amber-700 text-white px-5 py-2 rounded-xl flex items-center gap-2 shadow"><i class="fas fa-user-shield"></i> Admin</button>
+        <button id="logoutBtn" class="hidden bg-gray-600 hover:bg-gray-700 text-white px-5 py-2 rounded-xl">Logout</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MAIN CONTENT WRAPPER (scrolls under sticky header naturally) -->
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 md:py-8 relative">
+  
+  <!-- AMENITIES SECTION -->
+  <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-md p-6 mb-8 transition-all">
+    <h2 class="text-2xl font-bold flex items-center gap-2 mb-4 text-gray-800 dark:text-gray-100"><i class="fas fa-concierge-bell text-amber-600"></i> Premium Amenities</h2>
+    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+      <div class="service-card bg-amber-50 dark:bg-gray-700 rounded-xl p-4 text-center cursor-pointer" data-service="Bar & Lounge"><i class="fas fa-cocktail text-3xl text-amber-700 dark:text-amber-400 mb-2"></i><p class="font-semibold dark:text-gray-200">Bar & Lounge</p><button class="mt-2 text-xs bg-amber-600 hover:bg-amber-700 text-white px-2 py-1 rounded requestServiceBtn">Request</button></div>
+      <div class="service-card bg-amber-50 dark:bg-gray-700 rounded-xl p-4 text-center" data-service="Restaurant"><i class="fas fa-utensils text-3xl text-amber-700 dark:text-amber-400 mb-2"></i><p class="font-semibold dark:text-gray-200">Fine Dining</p><button class="mt-2 text-xs bg-amber-600 hover:bg-amber-700 text-white px-2 py-1 rounded requestServiceBtn">Book</button></div>
+      <div class="service-card bg-amber-50 dark:bg-gray-700 rounded-xl p-4 text-center" data-service="Spa & Wellness"><i class="fas fa-spa text-3xl text-amber-700 dark:text-amber-400 mb-2"></i><p class="font-semibold dark:text-gray-200">Spa</p><button class="mt-2 text-xs bg-amber-600 hover:bg-amber-700 text-white px-2 py-1 rounded requestServiceBtn">Reserve</button></div>
+      <div class="service-card bg-amber-50 dark:bg-gray-700 rounded-xl p-4 text-center" data-service="Swimming Pool"><i class="fas fa-swimmer text-3xl text-amber-700 dark:text-amber-400 mb-2"></i><p class="font-semibold dark:text-gray-200">Pool</p><button class="mt-2 text-xs bg-amber-600 hover:bg-amber-700 text-white px-2 py-1 rounded requestServiceBtn">Access</button></div>
+      <div class="service-card bg-amber-50 dark:bg-gray-700 rounded-xl p-4 text-center"><i class="fas fa-wind text-3xl text-amber-700 dark:text-amber-400 mb-2"></i><p class="font-semibold dark:text-gray-200">AC Climate</p><span class="inline-block mt-2 text-xs text-green-600 dark:text-green-400 bg-green-100 dark:bg-green-900/50 px-2 py-0.5 rounded-full">Included</span></div>
+      <div class="service-card bg-amber-50 dark:bg-gray-700 rounded-xl p-4 text-center"><i class="fas fa-wifi text-3xl text-amber-700 dark:text-amber-400 mb-2"></i><p class="font-semibold dark:text-gray-200">Free WiFi</p><span class="inline-block mt-2 text-xs text-green-600 dark:text-green-400 bg-green-100 dark:bg-green-900/50 px-2 py-0.5 rounded-full">1 Gbps</span></div>
+    </div>
+  </div>
+
+  <!-- STATS DASHBOARD -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-8" id="statsContainer"></div>
+
+  <!-- SEARCH & FILTER -->
+  <div class="bg-white dark:bg-gray-800 p-4 rounded-xl shadow-sm mb-6 flex flex-wrap gap-3 items-end">
+    <div class="flex-1"><label class="text-xs font-semibold dark:text-gray-300">Room Type</label><select id="filterType" class="w-full border rounded-lg p-2 dark:bg-gray-700 dark:border-gray-600"><option value="all">All Types</option><option value="Standard">Standard</option><option value="Deluxe">Deluxe</option><option value="Executive">Executive</option><option value="Presidential">Presidential</option><option value="Family Suite">Family Suite</option></select></div>
+    <div class="flex-1"><label class="text-xs dark:text-gray-300">Max Price (₦)</label><input type="range" id="priceFilter" min="0" max="100000" step="1000" value="100000" class="w-full"><span id="priceValue" class="text-sm ml-2 dark:text-gray-300">₦100,000</span></div>
+    <div><button id="resetFilters" class="bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 px-4 py-2 rounded-lg">Reset</button></div>
+    <div><button id="contactUsBtn" class="bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 px-4 py-2 rounded-lg flex items-center gap-2"><i class="fas fa-envelope"></i> Contact Us</button></div>
+  </div>
+
+  <!-- MAIN PUBLIC PANEL -->
+  <div id="publicPanel">
+    <div class="grid grid-cols-1 xl:grid-cols-3 gap-8">
+      <!-- ROOMS GRID -->
+      <div class="xl:col-span-2">
+        <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-md overflow-hidden">
+          <div class="bg-gradient-to-r from-gray-800 to-gray-700 px-6 py-4 flex justify-between"><h2 class="text-xl font-bold text-white"><i class="fas fa-door-open mr-2"></i>Luxury Collection (30 Rooms)</h2><span class="text-amber-300 text-sm"><i class="fas fa-wifi"></i> WiFi & AC included</span></div>
+          <div class="p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5" id="roomsGridPublic"></div>
+        </div>
+        <!-- MAP SECTION -->
+        <div class="mt-6 bg-white dark:bg-gray-800 rounded-2xl shadow p-4">
+          <h3 class="font-bold text-lg mb-2 dark:text-white"><i class="fas fa-map-marker-alt text-amber-600"></i> Our Location</h3>
+          <div id="map"></div>
+          <p class="text-xs text-gray-500 dark:text-gray-400 mt-2">Gold Club Road, after PRTV Roundabout, Rayfield, Jos, Plateau State</p>
+        </div>
+        <div class="mt-6 bg-white dark:bg-gray-800 rounded-2xl shadow p-4 overflow-x-auto"><h3 class="font-bold text-lg mb-2 dark:text-white"><i class="fas fa-list-alt"></i> Active Reservations</h3>
+          <table class="min-w-full text-sm"><thead class="bg-gray-100 dark:bg-gray-700"><tr><th class="dark:text-gray-200">Guest</th><th class="dark:text-gray-200">Room</th><th class="dark:text-gray-200">Dates</th><th class="dark:text-gray-200">Status</th></tr></thead><tbody id="publicBookingsList"></tbody></table>
+        </div>
+      </div>
+      <!-- BOOKING FORM WITH PAYMENT -->
+      <div><div class="bg-white dark:bg-gray-800 rounded-2xl shadow-md sticky top-24"><div class="bg-amber-600 dark:bg-amber-700 px-5 py-4"><h2 class="text-xl font-bold text-white"><i class="fas fa-calendar-plus mr-2"></i>Book Your Stay</h2></div>
+        <div class="p-5"><form id="bookingForm"><div><label class="dark:text-gray-200">Full name *</label><input type="text" id="guestName" required class="w-full border rounded-lg p-2.5 mb-3 dark:bg-gray-700 dark:border-gray-600"></div>
+        <div class="grid grid-cols-2 gap-2"><div><label class="dark:text-gray-200">Email</label><input type="email" id="guestEmail" class="w-full border rounded-lg p-2.5 dark:bg-gray-700 dark:border-gray-600"></div><div><label class="dark:text-gray-200">Phone</label><input type="text" id="guestPhone" class="w-full border rounded-lg p-2.5 dark:bg-gray-700 dark:border-gray-600"></div></div>
+        <div><label class="dark:text-gray-200">Select Room *</label><select id="roomSelect" required class="w-full border rounded-lg p-2.5 mb-3 dark:bg-gray-700 dark:border-gray-600"></select></div>
+        <div class="grid grid-cols-2 gap-2"><div><label class="dark:text-gray-200">Check-in</label><input type="date" id="checkIn" required class="w-full border p-2.5 rounded dark:bg-gray-700 dark:border-gray-600"></div><div><label class="dark:text-gray-200">Check-out</label><input type="date" id="checkOut" required class="w-full border p-2.5 rounded dark:bg-gray-700 dark:border-gray-600"></div></div>
+        <div class="flex justify-between text-sm mt-2 flex-wrap dark:text-gray-300"><span>Nights: <span id="totalNights">0</span></span><span>Subtotal: ₦<span id="subtotalPrice">0</span></span><span class="text-green-600 dark:text-green-400">Discount: <span id="discountApplied">0%</span></span><span class="font-bold">Total: ₦<span id="totalPrice">0</span></span></div>
+        <div class="mt-3 border-t pt-3 dark:border-gray-700">
+          <label class="block text-sm font-semibold mb-1 dark:text-gray-200">Payment Method</label>
+          <div class="flex gap-4">
+            <label class="flex items-center gap-1 dark:text-gray-200"><input type="radio" name="paymentMethod" value="cash" checked> <i class="fas fa-money-bill-wave"></i> Cash on Arrival</label>
+            <label class="flex items-center gap-1 dark:text-gray-200"><input type="radio" name="paymentMethod" value="card"> <i class="fab fa-cc-visa"></i> Card (Online)</label>
+          </div>
+        </div>
+        <button type="submit" class="w-full bg-amber-600 hover:bg-amber-700 text-white font-bold py-3 rounded-xl mt-3 transition"><i class="fas fa-lock"></i> Confirm & Pay</button></form>
+        <div id="formMessage" class="text-red-600 text-sm mt-2 hidden"></div></div>
+        <div class="border-t p-3 text-center text-xs text-gray-500 dark:text-gray-400 dark:border-gray-700"><i class="fas fa-envelope"></i> e-invoice & payment receipt</div>
+      </div></div>
+    </div>
+  </div>
+
+  <!-- ADMIN PANEL -->
+  <div id="adminPanel" class="hidden mt-6 space-y-8">
+    <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-lg p-6 border-t-4 border-amber-600">
+      <div class="flex justify-between items-center flex-wrap"><h2 class="text-2xl font-bold dark:text-white"><i class="fas fa-chart-line"></i> Admin Dashboard</h2><button id="closeAdminBtn" class="text-red-500"><i class="fas fa-times-circle"></i> Exit</button></div>
+      <div class="mt-4 grid md:grid-cols-3 gap-4">
+        <div class="bg-green-50 dark:bg-green-900/30 p-4 rounded-xl shadow"><p class="text-xs dark:text-gray-300">Total Revenue</p><p id="totalRevenueAmount" class="text-3xl font-bold text-green-700 dark:text-green-300">₦0</p></div>
+        <div class="bg-blue-50 dark:bg-blue-900/30 p-4 rounded-xl shadow"><p class="text-xs dark:text-gray-300">This Month Revenue</p><p id="monthRevenue" class="text-3xl font-bold text-blue-700 dark:text-blue-300">₦0</p></div>
+        <div class="bg-purple-50 dark:bg-purple-900/30 p-4 rounded-xl shadow"><p class="text-xs dark:text-gray-300">Card Payments</p><p id="cardPaymentsCount" class="text-3xl font-bold text-purple-700 dark:text-purple-300">0</p></div>
+      </div>
+      <div class="mt-4 bg-gray-50 dark:bg-gray-700/50 p-3 rounded-xl"><h3 class="font-semibold dark:text-white">Revenue Trend</h3><canvas id="revenueChart" height="100"></canvas></div>
+      <div class="mt-4 bg-gray-50 dark:bg-gray-700/50 p-3 rounded-xl"><h3 class="font-semibold dark:text-white">Occupancy Trend</h3><canvas id="occupancyChart" height="100"></canvas></div>
+      <div class="mt-6 bg-purple-50 dark:bg-purple-900/30 p-4 rounded-xl"><h3 class="text-lg font-bold dark:text-white">Live Service Requests</h3><div id="serviceRequestsList" class="max-h-48 overflow-y-auto bg-white dark:bg-gray-800 rounded-lg p-2 text-sm mt-2"></div><button id="clearServiceRequests" class="mt-2 bg-gray-600 text-white text-xs px-3 py-1 rounded">Clear</button></div>
+      <div class="mt-6 bg-amber-50 dark:bg-amber-900/30 p-4 rounded-xl"><h3 class="text-lg font-bold dark:text-white">Admin Users</h3><div class="grid md:grid-cols-3 gap-4 mt-3"><div><label class="dark:text-gray-200">Change Password</label><div class="flex gap-2"><input type="password" id="newPassword" placeholder="New password" class="border rounded p-2 w-full dark:bg-gray-700 dark:border-gray-600"><button id="changePasswordBtn" class="bg-amber-600 text-white px-3 py-2 rounded text-sm">Update</button></div></div><div><label class="dark:text-gray-200">Add Admin</label><div class="flex flex-col gap-1"><input type="text" id="newUsername" placeholder="Username" class="border rounded p-2 dark:bg-gray-700 dark:border-gray-600"><input type="password" id="newUserPass" placeholder="Password" class="border rounded p-2 dark:bg-gray-700 dark:border-gray-600"><button id="addUserBtn" class="bg-green-600 text-white py-2 rounded text-sm">+ Add</button></div></div><div><label class="dark:text-gray-200">Existing Admins</label><ul id="userList" class="text-sm bg-white dark:bg-gray-800 rounded p-2 max-h-32 overflow-y-auto border dark:border-gray-700"></ul></div></div></div>
+      <div class="mt-6"><div class="flex justify-between"><h3 class="text-xl font-semibold dark:text-white">Manage Rooms</h3><div><input type="text" id="adminRoomSearch" placeholder="Search..." class="border rounded p-1 text-sm mr-2 dark:bg-gray-700 dark:border-gray-600"><button onclick="openRoomModal()" class="bg-green-600 text-white px-4 py-2 rounded-lg text-sm">+ New Room</button></div></div><div class="overflow-x-auto mt-3"><table class="min-w-full bg-white dark:bg-gray-800 border dark:border-gray-700"><thead class="bg-gray-100 dark:bg-gray-700"><tr><th class="dark:text-gray-200">ID</th><th class="dark:text-gray-200">Name</th><th class="dark:text-gray-200">Type</th><th class="dark:text-gray-200">Price</th><th class="dark:text-gray-200">Image</th><th class="dark:text-gray-200">Actions</th></tr></thead><tbody id="adminRoomsTable"></tbody></table></div></div>
+      <div class="mt-8"><h3 class="text-xl font-semibold dark:text-white">All Reservations</h3><div class="overflow-x-auto"><table class="min-w-full border dark:border-gray-700"><thead class="bg-gray-100 dark:bg-gray-700"><tr><th class="dark:text-gray-200">Guest</th><th class="dark:text-gray-200">Room</th><th class="dark:text-gray-200">Dates</th><th class="dark:text-gray-200">Payment</th><th class="dark:text-gray-200">Amount</th><th class="dark:text-gray-200">Status</th><th class="dark:text-gray-200">Actions</th></tr></thead><tbody id="adminBookingsTable"></tbody></table></div></div>
+      <div class="mt-2 text-right"><button id="simulateRoomService" class="bg-purple-600 text-white px-3 py-1 rounded text-sm"><i class="fas fa-bell"></i> Simulate Room Service</button></div>
+    </div>
+  </div>
+
+  <!-- CONTACT FORM MODAL -->
+  <div id="contactModal" class="fixed inset-0 bg-black/70 flex items-center justify-center hidden z-50 modal">
+    <div class="bg-white dark:bg-gray-800 rounded-2xl max-w-lg w-full p-6 relative">
+      <button id="closeContactModal" class="absolute top-3 right-3 text-gray-500 hover:text-red-500"><i class="fas fa-times"></i></button>
+      <h3 class="text-2xl font-bold text-amber-700 dark:text-amber-400 mb-4"><i class="fas fa-envelope"></i> Contact Airamin Suits</h3>
+      <form id="contactForm">
+        <input type="text" id="contactName" placeholder="Your Name" class="w-full border rounded-lg p-2.5 mb-3 dark:bg-gray-700 dark:border-gray-600" required>
+        <input type="email" id="contactEmail" placeholder="Email Address" class="w-full border rounded-lg p-2.5 mb-3 dark:bg-gray-700 dark:border-gray-600" required>
+        <input type="text" id="contactPhone" placeholder="Phone (optional)" class="w-full border rounded-lg p-2.5 mb-3 dark:bg-gray-700 dark:border-gray-600">
+        <textarea id="contactMessage" rows="4" placeholder="Your message / inquiry..." class="w-full border rounded-lg p-2.5 mb-3 dark:bg-gray-700 dark:border-gray-600" required></textarea>
+        <button type="submit" class="w-full bg-amber-600 hover:bg-amber-700 text-white font-bold py-2.5 rounded-xl transition"><i class="fas fa-paper-plane"></i> Send Message</button>
+        <div id="contactFormStatus" class="text-sm mt-2 text-center hidden"></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- CHATBOT FLOATING BUTTON & WINDOW -->
+  <div id="chatbotContainer" class="fixed bottom-6 right-6 z-50">
+    <button id="chatToggleBtn" class="bg-amber-600 hover:bg-amber-700 text-white rounded-full w-14 h-14 shadow-lg flex items-center justify-center transition-all"><i class="fas fa-comment-dots text-2xl"></i></button>
+    <div id="chatWindow" class="chat-window absolute bottom-16 right-0 w-80 md:w-96 bg-white dark:bg-gray-800 rounded-2xl shadow-2xl overflow-hidden border border-gray-200 dark:border-gray-700 flex flex-col" style="height: 480px; visibility: hidden; opacity: 0; transform: scale(0.95);">
+      <div class="bg-amber-600 text-white p-3 flex justify-between items-center">
+        <span><i class="fas fa-robot mr-2"></i> Airamin Assistant</span>
+        <button id="chatCloseBtn" class="text-white hover:text-gray-200"><i class="fas fa-times"></i></button>
+      </div>
+      <div id="chatMessages" class="flex-1 p-3 overflow-y-auto space-y-2 chat-messages bg-gray-50 dark:bg-gray-900">
+        <div class="flex items-start gap-2"><div class="chat-bubble-bot p-2 max-w-[80%] rounded-lg text-sm">👋 Hello! Welcome to Airamin Suits. How can I assist you today? Ask about rooms, amenities, booking, or contact info.</div></div>
+      </div>
+      <div class="p-3 border-t dark:border-gray-700 flex gap-2 bg-white dark:bg-gray-800">
+        <input type="text" id="chatInput" placeholder="Type your message..." class="flex-1 border rounded-full px-3 py-2 text-sm dark:bg-gray-700 dark:border-gray-600" autocomplete="off">
+        <button id="chatSendBtn" class="bg-amber-600 text-white rounded-full w-10 h-10 flex items-center justify-center"><i class="fas fa-paper-plane"></i></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODALS (login, room, payment, invoice) -->
+  <div id="loginModal" class="fixed inset-0 bg-black/70 flex items-center justify-center hidden z-50 modal"><div class="bg-white dark:bg-gray-800 rounded-2xl max-w-md w-full p-6"><h3 class="text-2xl font-bold text-amber-700 dark:text-amber-400">Admin Access</h3><form id="loginForm"><input type="text" id="adminUsername" placeholder="Username" class="w-full border rounded-lg p-2.5 mb-3 dark:bg-gray-700"><input type="password" id="adminPassword" placeholder="Password" class="w-full border rounded-lg p-2.5 mb-4 dark:bg-gray-700"><button type="submit" class="w-full bg-amber-600 text-white py-2.5 rounded-xl">Login</button><div id="loginError" class="text-red-600 text-sm mt-2 hidden"></div></form><button id="closeLoginModal" class="absolute top-2 right-2 text-gray-500"><i class="fas fa-times"></i></button></div></div>
+  <div id="roomModal" class="fixed inset-0 bg-black/50 flex items-center justify-center hidden z-50 modal"><div class="bg-white dark:bg-gray-800 rounded-xl max-w-md w-full p-6"><h3 id="modalTitle" class="text-xl font-bold mb-3 dark:text-white">Add/Edit Room</h3><input type="hidden" id="editRoomId"><input id="roomName" placeholder="Room Name" class="w-full border rounded p-2 mb-2 dark:bg-gray-700"><input id="roomType" placeholder="Type" class="w-full border rounded p-2 mb-2 dark:bg-gray-700"><input id="roomPrice" type="number" placeholder="Price" class="w-full border rounded p-2 mb-2 dark:bg-gray-700"><input id="roomNo" placeholder="Room Number" class="w-full border rounded p-2 mb-2 dark:bg-gray-700"><input id="roomImage" placeholder="Image URL" class="w-full border rounded p-2 mb-2 dark:bg-gray-700"><input type="file" id="imageUploader" accept="image/*" class="mb-2 text-sm"><div class="flex justify-end gap-2"><button onclick="closeRoomModal()" class="px-4 py-2 bg-gray-300 rounded">Cancel</button><button id="saveRoomBtn" class="px-4 py-2 bg-amber-600 text-white rounded">Save</button></div></div></div>
+  <div id="paymentModal" class="fixed inset-0 bg-black/70 flex items-center justify-center hidden z-50 modal"><div class="bg-white dark:bg-gray-800 rounded-xl max-w-md w-full p-6"><h3 class="text-xl font-bold dark:text-white"><i class="fab fa-cc-visa"></i> Secure Card Payment</h3><div class="mt-3"><input type="text" placeholder="Card Number" class="w-full border rounded p-2 mb-2 dark:bg-gray-700"><div class="flex gap-2"><input type="text" placeholder="MM/YY" class="w-1/2 border rounded p-2 dark:bg-gray-700"><input type="text" placeholder="CVC" class="w-1/2 border rounded p-2 dark:bg-gray-700"></div><div class="flex gap-2 mt-3"><button id="payConfirmBtn" class="bg-green-600 text-white py-2 rounded w-full">Pay Now (Demo)</button><button id="closePaymentModal" class="bg-gray-500 text-white py-2 rounded w-full">Cancel</button></div><p class="text-xs text-gray-400 mt-2">Demo mode: payment simulated</p></div></div></div>
+  <div id="invoiceModal" class="fixed inset-0 bg-black/60 flex items-center justify-center hidden z-50 modal"><div class="bg-white dark:bg-gray-800 rounded-xl max-w-md w-full p-6"><h3 class="text-xl font-bold dark:text-white"><i class="fas fa-file-invoice"></i> Invoice</h3><div id="invoiceContent" class="my-4 text-sm dark:text-gray-200"></div><button onclick="closeInvoiceModal()" class="w-full bg-gray-600 text-white py-2 rounded">Close</button></div></div>
+
+<script>
+  // ---------- GLOBAL DATA (existing core logic) ----------
+  let adminUsers = [{ username: "admin", password: "admin" }];
+  let currentAdminUser = null;
+  let rooms = [], bookings = [];
+  let serviceRequests = [];
+  let occupancyChart = null, revenueChart = null;
+  let mapInstance = null;
+
+  // Dark mode logic
+  const darkToggle = document.getElementById('darkModeToggle');
+  darkToggle?.addEventListener('click', () => { document.body.classList.toggle('dark'); localStorage.setItem('darkMode', document.body.classList.contains('dark')); updateDarkUI(); });
+  function updateDarkUI() { const isDark = document.body.classList.contains('dark'); document.getElementById('darkModeText').innerText = isDark ? 'Light' : 'Dark'; darkToggle.innerHTML = isDark ? '<i class="fas fa-sun"></i> Light' : '<i class="fas fa-moon"></i> Dark'; }
+  if (localStorage.getItem('darkMode') === 'true') document.body.classList.add('dark'); updateDarkUI();
+  function updateClock() { document.getElementById('clockDisplay').innerText = new Date().toLocaleTimeString('en-US', { hour12: false }); } setInterval(updateClock, 1000); updateClock();
+
+  // User management functions
+  function saveUsers() { localStorage.setItem('airamin_admin_users', JSON.stringify(adminUsers)); }
+  function loadUsers() { const stored = localStorage.getItem('airamin_admin_users'); if(stored) adminUsers = JSON.parse(stored); else adminUsers = [{ username: "admin", password: "admin" }]; saveUsers(); }
+  function authenticate(u,p) { return adminUsers.some(usr => usr.username === u && usr.password === p); }
+  function addUser(u,p) { if(adminUsers.find(a=>a.username===u)) return false; adminUsers.push({username:u,password:p}); saveUsers(); renderUserList(); return true; }
+  function changePassword(u,newP) { const user = adminUsers.find(a=>a.username===u); if(user){ user.password=newP; saveUsers(); return true; } return false; }
+  function deleteUser(u) { if(u==='admin') return false; adminUsers = adminUsers.filter(a=>a.username!==u); saveUsers(); renderUserList(); return true; }
+  function renderUserList() { const container=document.getElementById('userList'); if(container) container.innerHTML = adminUsers.map(u=>`<li class="flex justify-between"><span>${u.username}</span> ${u.username!=='admin'?`<button onclick="removeUser('${u.username}')" class="text-red-500"><i class="fas fa-trash"></i></button>`:'<span class="text-gray-400">primary</span>'}</li>`).join(''); }
+  window.removeUser = (u) => { if(confirm(`Delete ${u}?`)) deleteUser(u); };
+
+  let isAdminLoggedIn = false;
+  function checkAdminAuth() { const logged = sessionStorage.getItem('admin_logged_user'); if(logged) { isAdminLoggedIn=true; currentAdminUser=logged; } else { isAdminLoggedIn=false; currentAdminUser=null; } updateAdminUI(); }
+  function loginAdmin(u,p) { if(authenticate(u,p)) { sessionStorage.setItem('admin_logged_user',u); isAdminLoggedIn=true; currentAdminUser=u; updateAdminUI(); closeLoginModal(); document.getElementById('publicPanel').classList.add('hidden'); document.getElementById('adminPanel').classList.remove('hidden'); renderAdminRooms(); renderAdminBookings(); renderUserList(); updateRevenueDashboard(); updateOccupancyChart(); renderServiceRequestsAdmin(); showToast(`Welcome ${u}`, '#10b981'); return true; } else { document.getElementById('loginError').innerText='Invalid'; document.getElementById('loginError').classList.remove('hidden'); return false; } }
+  function logoutAdmin() { sessionStorage.removeItem('admin_logged_user'); isAdminLoggedIn=false; currentAdminUser=null; updateAdminUI(); document.getElementById('adminPanel').classList.add('hidden'); document.getElementById('publicPanel').classList.remove('hidden'); showToast('Logged out', '#f97316'); }
+  function updateAdminUI() { const logoutBtn=document.getElementById('logoutBtn'), loginBtn=document.getElementById('adminLoginBtn'); if(isAdminLoggedIn) { logoutBtn.classList.remove('hidden'); loginBtn.classList.add('hidden'); } else { logoutBtn.classList.add('hidden'); loginBtn.classList.remove('hidden'); document.getElementById('adminPanel').classList.add('hidden'); document.getElementById('publicPanel').classList.remove('hidden'); } }
+  function guardAdmin() { if(!isAdminLoggedIn) { showToast('Admin login required','#ef4444'); showLoginModal(); return false; } return true; }
+  const loginModal=document.getElementById('loginModal'); function showLoginModal() { loginModal.classList.remove('hidden'); } function closeLoginModal() { loginModal.classList.add('hidden'); }
+  document.getElementById('adminLoginBtn').onclick=showLoginModal; document.getElementById('closeLoginModal').onclick=closeLoginModal; document.getElementById('logoutBtn').onclick=logoutAdmin;
+  document.getElementById('loginForm').addEventListener('submit',(e)=>{ e.preventDefault(); loginAdmin(document.getElementById('adminUsername').value.trim(), document.getElementById('adminPassword').value.trim()); });
+  document.getElementById('changePasswordBtn')?.addEventListener('click',()=>{ if(!guardAdmin()) return; const np=document.getElementById('newPassword').value.trim(); if(!np) return alert('Enter new password'); if(changePassword(currentAdminUser,np)){ showToast('Password changed','#10b981'); document.getElementById('newPassword').value=''; } else alert('Failed'); });
+  document.getElementById('addUserBtn')?.addEventListener('click',()=>{ if(!guardAdmin()) return; const un=document.getElementById('newUsername').value.trim(), pw=document.getElementById('newUserPass').value.trim(); if(!un||!pw) return alert('Fill both'); if(addUser(un,pw)){ showToast(`User ${un} added`,'#10b981'); document.getElementById('newUsername').value=''; document.getElementById('newUserPass').value=''; } else alert('Exists'); });
+
+  // Room Data seeding
+  const hotelImageSets = { Standard:["https://images.unsplash.com/photo-1566665797739-1674de7a421a?w=500"], Deluxe:["https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?w=500"], Executive:["https://images.unsplash.com/photo-1631049307264-da0ec9d70304?w=500"], Presidential:["https://images.unsplash.com/photo-1631049035182-249067d7618e?w=500"], "Family Suite":["https://images.unsplash.com/photo-1568495248636-6432b97bd949?w=500"] };
+  function getRealImageByType(type) { let arr = hotelImageSets[type] || hotelImageSets.Standard; return arr[0]; }
+  function seed30Rooms() { rooms=[]; const types=['Standard','Deluxe','Executive','Presidential','Family Suite']; for(let i=1;i<=30;i++){ let type=types[(i-1)%5]; let price=(type==='Standard'?15000:type==='Deluxe'?26000:type==='Executive'?40000:type==='Presidential'?65000:32000)+(i*150); rooms.push({id:i,name:`${type} Suite ${i}`,type,price,roomNo:`${200+i}`,imageUrl:getRealImageByType(type)}); } }
+  function seedInitialBookings() { const today=new Date().toISOString().split('T')[0]; const tomorrow=new Date(Date.now()+86400000).toISOString().split('T')[0]; bookings=[{id:"b1",roomId:5,guestName:"Ibrahim Mohammed",guestEmail:"ibrahim@example.com",guestPhone:"0801112222",checkIn:today,checkOut:tomorrow,status:"confirmed",paymentMethod:"cash",amount:26000,paid:false}]; }
+  function loadData() { const r=localStorage.getItem('airamin_rooms_v8'), b=localStorage.getItem('airamin_bookings_v8'), sr=localStorage.getItem('airamin_services_req'); if(r) rooms=JSON.parse(r); else seed30Rooms(); if(b) bookings=JSON.parse(b); else seedInitialBookings(); if(sr) serviceRequests=JSON.parse(sr); else serviceRequests=[]; saveData(); }
+  function saveData() { localStorage.setItem('airamin_rooms_v8',JSON.stringify(rooms)); localStorage.setItem('airamin_bookings_v8',JSON.stringify(bookings)); localStorage.setItem('airamin_services_req',JSON.stringify(serviceRequests)); }
+  function getRoomStatus(roomId) { const today=new Date().toISOString().split('T')[0]; const active=bookings.filter(b=>b.status!=='cancelled'&&b.status!=='checked-out'); for(let b of active) if(b.roomId===roomId && today>=b.checkIn && today<=b.checkOut) return {status:b.status==='checked-in'?'Occupied':'Reserved',color:'bg-red-100'}; return {status:'Available',color:'bg-green-100'}; }
+  function isRoomAvailable(roomId,checkIn,checkOut,excludeId=null) { return !bookings.some(b=>{ if(excludeId && b.id===excludeId) return false; if(b.status==='cancelled'||b.status==='checked-out') return false; if(b.roomId!==roomId) return false; return (checkIn<=b.checkOut && checkOut>=b.checkIn); }); }
+  function computeStats() { let occ=0,res=0,avail=0; rooms.forEach(r=>{ const s=getRoomStatus(r.id); if(s.status==='Occupied') occ++; else if(s.status==='Reserved') res++; else avail++; }); return {total:rooms.length,occ,res,avail,activeBookings:bookings.filter(b=>b.status!=='cancelled').length}; }
+  function renderStats() { const s=computeStats(); document.getElementById('statsContainer').innerHTML=`<div class="bg-white dark:bg-gray-800 p-4 rounded-xl shadow"><i class="fas fa-building"></i><p class="text-xs dark:text-gray-400">Total Rooms</p><p class="text-2xl font-bold dark:text-white">${s.total}</p></div><div class="bg-white dark:bg-gray-800 p-4 rounded-xl shadow"><i class="fas fa-bed"></i><p class="text-xs dark:text-gray-400">Available</p><p class="text-2xl font-bold dark:text-white">${s.avail}</p></div><div class="bg-white dark:bg-gray-800 p-4 rounded-xl shadow"><i class="fas fa-user-check"></i><p class="text-xs dark:text-gray-400">Occupied</p><p class="text-2xl font-bold dark:text-white">${s.occ}</p></div><div class="bg-white dark:bg-gray-800 p-4 rounded-xl shadow"><i class="fas fa-calendar-week"></i><p class="text-xs dark:text-gray-400">Reserved</p><p class="text-2xl font-bold dark:text-white">${s.res}</p></div><div class="bg-white dark:bg-gray-800 p-4 rounded-xl shadow"><i class="fas fa-clipboard-list"></i><p class="text-xs dark:text-gray-400">Bookings</p><p class="text-2xl font-bold dark:text-white">${s.activeBookings}</p></div>`; }
+  function updateRevenueDashboard() { const totalRevenue = bookings.reduce((sum,b)=> sum + (b.amount || 0), 0); const now = new Date(); const currentMonth = now.getMonth(); const currentYear = now.getFullYear(); const monthRevenue = bookings.filter(b=>{ const d = new Date(b.checkIn); return d.getMonth()===currentMonth && d.getFullYear()===currentYear; }).reduce((s,b)=>s+(b.amount||0),0); const cardPayments = bookings.filter(b=>b.paymentMethod==='card' && b.status!=='cancelled').length; document.getElementById('totalRevenueAmount').innerHTML = `₦${totalRevenue.toLocaleString()}`; document.getElementById('monthRevenue').innerHTML = `₦${monthRevenue.toLocaleString()}`; document.getElementById('cardPaymentsCount').innerText = cardPayments; if(revenueChart) revenueChart.destroy(); const ctx = document.getElementById('revenueChart').getContext('2d'); const months = ['Jan','Feb','Mar','Apr','May','Jun']; const revData = months.map((_,i)=> bookings.filter(b=>new Date(b.checkIn).getMonth()===i).reduce((s,b)=>s+(b.amount||0),0)); revenueChart = new Chart(ctx,{type:'bar',data:{labels:months,datasets:[{label:'Revenue (₦)',data:revData,backgroundColor:'#f59e0b'}]}}); }
+  function updateOccupancyChart() { const ctx=document.getElementById('occupancyChart')?.getContext('2d'); if(!ctx) return; const last7=[...Array(7)].map((_,i)=>new Date(Date.now()-i*86400000).toISOString().split('T')[0]).reverse(); const occupancy=last7.map(date=>bookings.filter(b=>b.status!=='cancelled' && b.checkIn<=date && b.checkOut>=date).length); if(occupancyChart) occupancyChart.destroy(); occupancyChart=new Chart(ctx,{type:'line',data:{labels:last7,datasets:[{label:'Occupied Rooms',data:occupancy,borderColor:'#b8860b',fill:true}]}}); }
+  function addServiceRequest(service, guestName) { serviceRequests.unshift({id:Date.now(),service,guestName:guestName||"Guest",timestamp:new Date().toLocaleString()}); saveData(); renderServiceRequestsAdmin(); showToast(`📞 ${service} requested`,'#a855f7'); }
+  function renderServiceRequestsAdmin() { const container = document.getElementById('serviceRequestsList'); if(!container) return; if(serviceRequests.length===0) { container.innerHTML='<p class="text-gray-400 text-center">No requests</p>'; return; } container.innerHTML = serviceRequests.map(req => `<div class="border-b py-2 flex justify-between"><div><i class="fas fa-bell"></i> <strong>${req.service}</strong> - ${req.guestName}<br><span class="text-xs">${req.timestamp}</span></div><button onclick="resolveReq(${req.id})" class="bg-green-500 text-white text-xs px-2 py-1 rounded">Resolve</button></div>`).join(''); }
+  window.resolveReq = (id) => { serviceRequests = serviceRequests.filter(r=>r.id!==id); saveData(); renderServiceRequestsAdmin(); showToast('Resolved','#10b981'); };
+  document.getElementById('clearServiceRequests')?.addEventListener('click',()=>{ serviceRequests=[]; saveData(); renderServiceRequestsAdmin(); });
+  function attachServiceButtons() { document.querySelectorAll('.requestServiceBtn').forEach(btn=>{ btn.removeEventListener('click', serviceClick); btn.addEventListener('click', serviceClick); }); }
+  function serviceClick(e) { const card = this.closest('.service-card'); const service = card ? card.getAttribute('data-service') : 'Service'; const guest = document.getElementById('guestName')?.value.trim() || "Guest"; addServiceRequest(service, guest); }
+  document.getElementById('simulateRoomService')?.addEventListener('click',()=>{ if(guardAdmin()) addServiceRequest('Room Service (Demo)', 'Admin'); });
+  function processPayment(amount, method, onSuccess) { if(method === 'cash') { onSuccess(true); return; } if(method === 'card') { const modal = document.getElementById('paymentModal'); modal.classList.remove('hidden'); const payBtn = document.getElementById('payConfirmBtn'); const closePay = document.getElementById('closePaymentModal'); const payHandler = () => { modal.classList.add('hidden'); onSuccess(true); showToast('Payment successful','#10b981'); payBtn.removeEventListener('click', payHandler); closePay.removeEventListener('click', cancelHandler); }; const cancelHandler = () => { modal.classList.add('hidden'); onSuccess(false); showToast('Payment cancelled','#ef4444'); }; payBtn.addEventListener('click', payHandler); closePay.addEventListener('click', cancelHandler); } }
+  document.getElementById('bookingForm').addEventListener('submit', (e) => { e.preventDefault(); const guestName = document.getElementById('guestName').value.trim(), guestEmail = document.getElementById('guestEmail').value.trim(), guestPhone = document.getElementById('guestPhone').value.trim(), roomId = parseInt(document.getElementById('roomSelect').value), checkIn = document.getElementById('checkIn').value, checkOut = document.getElementById('checkOut').value; if(!guestName||!roomId||!checkIn||!checkOut){ showToast('Fill required','#ef4444'); return; } if(checkIn>=checkOut){ showToast('Invalid dates','#ef4444'); return; } if(!isRoomAvailable(roomId,checkIn,checkOut)){ showToast('Room not available','#ef4444'); return; } const room = rooms.find(r=>r.id===roomId); const nights = Math.ceil((new Date(checkOut)-new Date(checkIn))/86400000); let subtotal = room.price*nights; const discount = nights>=3 ? 0.15 : 0; const total = subtotal*(1-discount); const paymentMethod = document.querySelector('input[name="paymentMethod"]:checked').value; processPayment(total, paymentMethod, (success) => { if(success){ const newId = 'b'+Date.now(); bookings.push({id:newId,roomId,guestName,guestEmail,guestPhone,checkIn,checkOut,status:'confirmed',paymentMethod,amount:total,paid:paymentMethod==='card'?true:false}); saveData(); refreshAll(); document.getElementById('invoiceContent').innerHTML=`<strong>${guestName}</strong><br>Room: ${room.name}<br>Nights: ${nights}<br>Total: ₦${total.toLocaleString()}<br>Payment: ${paymentMethod.toUpperCase()}<br>Thank you!`; document.getElementById('invoiceModal').classList.remove('hidden'); document.getElementById('bookingForm').reset(); resetPreview(); showToast('Booking confirmed!','#10b981'); } else { showToast('Payment failed','#ef4444'); } }); });
+  function resetPreview() { document.getElementById('totalNights').innerText='0'; document.getElementById('subtotalPrice').innerText='0'; document.getElementById('discountApplied').innerText='0%'; document.getElementById('totalPrice').innerText='0'; }
+  function closeInvoiceModal() { document.getElementById('invoiceModal').classList.add('hidden'); }
+  function updatePricePreviewWithDiscount() { const roomId=parseInt(document.getElementById('roomSelect').value); const ci=document.getElementById('checkIn').value, co=document.getElementById('checkOut').value; if(roomId&&ci&&co){ const room=rooms.find(r=>r.id===roomId); const nights=Math.ceil((new Date(co)-new Date(ci))/86400000); if(nights>0){ let subtotal=room.price*nights; let disc=nights>=3?0.15:0; let final=subtotal*(1-disc); document.getElementById('totalNights').innerText=nights; document.getElementById('subtotalPrice').innerText=subtotal.toLocaleString(); document.getElementById('discountApplied').innerText=`${disc*100}%`; document.getElementById('totalPrice').innerText=final.toLocaleString(); } else resetPreview(); } else resetPreview(); }
+  function renderRoomsPublic() { const filterType=document.getElementById('filterType').value, maxPrice=parseInt(document.getElementById('priceFilter').value); const filtered=rooms.filter(r=>(filterType==='all'||r.type===filterType) && r.price<=maxPrice); document.getElementById('roomsGridPublic').innerHTML=filtered.map(room=>{ const stat=getRoomStatus(room.id); return `<div class="border rounded-xl bg-white dark:bg-gray-800 shadow p-3 card-hover"><img src="${room.imageUrl}" class="h-44 w-full object-cover rounded-lg mb-2"><div class="flex justify-between"><h4 class="font-bold dark:text-white">${room.name}</h4><span class="text-amber-700 dark:text-amber-400 font-bold">₦${room.price.toLocaleString()}</span></div><div class="text-xs text-gray-500 dark:text-gray-400 flex gap-2"><span><i class="fas fa-wind"></i> AC</span><span><i class="fas fa-wifi"></i> WiFi</span></div><span class="status-badge ${stat.color} text-xs mt-1 inline-block">${stat.status}</span><button onclick="quickBook(${room.id})" class="mt-2 w-full text-sm border border-amber-300 rounded py-1 hover:bg-amber-50 dark:hover:bg-amber-900/30">Book Now</button></div>`; }).join(''); }
+  function renderPublicBookings() { const tbody=document.getElementById('publicBookingsList'); const active=bookings.filter(b=>b.status!=='cancelled'&&b.status!=='checked-out'); tbody.innerHTML=active.map(b=>{ const room=rooms.find(r=>r.id===b.roomId); return `<tr><td class="p-2 dark:text-gray-300">${b.guestName}</td><td class="dark:text-gray-300">${room?.name||b.roomId}</td><td class="dark:text-gray-300">${b.checkIn} → ${b.checkOut}</td><td><span class="status-badge bg-blue-100 dark:bg-blue-900/40 dark:text-blue-300">${b.status}</span></td>`; }).join(''); if(active.length===0) tbody.innerHTML='<tr><td colspan="4" class="text-center dark:text-gray-400">No reservations</td></tr>'; }
+  function populateRoomSelect() { const select=document.getElementById('roomSelect'); select.innerHTML='<option value="">-- Choose Room --</option>'; rooms.forEach(r=>{ select.innerHTML+=`<option value="${r.id}">${r.name} (₦${r.price.toLocaleString()}/night)</option>`; }); }
+  window.quickBook = (id) => { document.getElementById('roomSelect').value=id; document.getElementById('bookingForm').scrollIntoView({behavior:'smooth'}); updatePricePreviewWithDiscount(); };
+  function renderAdminRooms() { if(!guardAdmin()) return; const search=document.getElementById('adminRoomSearch')?.value.toLowerCase()||''; const filtered=rooms.filter(r=>r.name.toLowerCase().includes(search)); document.getElementById('adminRoomsTable').innerHTML=filtered.map(room=>`<tr><td class="dark:text-gray-300">${room.id}</td><td class="dark:text-gray-300">${room.name}</td><td class="dark:text-gray-300">${room.type}</td><td class="dark:text-gray-300">₦${room.price.toLocaleString()}</td><td><img src="${room.imageUrl}" class="h-10 w-16 object-cover"></td><td><button onclick="editRoom(${room.id})" class="bg-blue-500 text-white px-2 py-1 rounded">Edit</button> <button onclick="deleteRoom(${room.id})" class="bg-red-500 text-white px-2 py-1 rounded">Del</button></td></tr>`).join(''); }
+  function renderAdminBookings() { if(!guardAdmin()) return; document.getElementById('adminBookingsTable').innerHTML=bookings.map(b=>{ const room=rooms.find(r=>r.id===b.roomId); return `<tr><td class="dark:text-gray-300">${b.guestName}<br><span class="text-xs">${b.guestEmail}</span></td><td class="dark:text-gray-300">${room?.name||b.roomId}</td><td class="dark:text-gray-300">${b.checkIn} → ${b.checkOut}</td><td class="dark:text-gray-300">${b.paymentMethod}</td><td class="dark:text-gray-300">₦${(b.amount||0).toLocaleString()}</td><td class="dark:text-gray-300">${b.status}</td><td><button onclick="adminCheckIn('${b.id}')" class="bg-emerald-600 text-white text-xs px-2 py-1 rounded">Check-in</button> <button onclick="adminCancelBooking('${b.id}')" class="bg-red-600 text-white text-xs px-2 py-1 rounded">Cancel</button></td></tr>`; }).join(''); }
+  window.adminCheckIn=(id)=>{ let b=bookings.find(bk=>bk.id===id); if(b && b.status==='confirmed'){ b.status='checked-in'; saveData(); refreshAll(); showToast('Checked in','#10b981'); } };
+  window.adminCancelBooking=(id)=>{ if(confirm('Cancel?')){ let b=bookings.find(bk=>bk.id===id); if(b){ b.status='cancelled'; saveData(); refreshAll(); showToast('Cancelled','#ef4444'); } } };
+  let currentEditId=null; window.openRoomModal=(room=null)=>{ if(!guardAdmin()) return; currentEditId=room?.id; document.getElementById('modalTitle').innerText=room?'Edit Room':'Add Room'; document.getElementById('roomName').value=room?.name||''; document.getElementById('roomType').value=room?.type||''; document.getElementById('roomPrice').value=room?.price||''; document.getElementById('roomNo').value=room?.roomNo||''; document.getElementById('roomImage').value=room?.imageUrl||''; document.getElementById('roomModal').classList.remove('hidden'); };
+  window.closeRoomModal=()=>{ document.getElementById('roomModal').classList.add('hidden'); };
+  document.getElementById('saveRoomBtn').onclick=()=>{ if(!guardAdmin()) return; const name=document.getElementById('roomName').value.trim(), type=document.getElementById('roomType').value.trim(), price=parseInt(document.getElementById('roomPrice').value), roomNo=document.getElementById('roomNo').value.trim(), imageUrl=document.getElementById('roomImage').value.trim()||getRealImageByType(type); if(!name||!type||isNaN(price)){ alert('Fill correctly'); return; } if(currentEditId){ let idx=rooms.findIndex(r=>r.id===currentEditId); if(idx!==-1){ rooms[idx]={...rooms[idx],name,type,price,roomNo,imageUrl}; saveData(); refreshAll(); closeRoomModal(); showToast('Updated','#10b981'); } } else{ let newId=Date.now(); rooms.push({id:newId,name,type,price,roomNo,imageUrl}); saveData(); refreshAll(); closeRoomModal(); showToast('Added','#10b981'); } };
+  window.editRoom=(id)=>{ const room=rooms.find(r=>r.id===id); if(room) openRoomModal(room); };
+  window.deleteRoom=(id)=>{ if(!confirm('Delete room?')) return; rooms=rooms.filter(r=>r.id!==id); saveData(); refreshAll(); showToast('Deleted','#ef4444'); };
+  document.getElementById('imageUploader')?.addEventListener('change',function(e){ const file=e.target.files[0]; if(file){ const reader=new FileReader(); reader.onload=ev=>{ document.getElementById('roomImage').value=ev.target.result; }; reader.readAsDataURL(file); } });
+  document.getElementById('adminRoomSearch')?.addEventListener('input',()=>renderAdminRooms());
+  document.getElementById('closeAdminBtn').addEventListener('click',()=>{ document.getElementById('adminPanel').classList.add('hidden'); document.getElementById('publicPanel').classList.remove('hidden'); });
+  document.getElementById('priceFilter').addEventListener('input',(e)=>{ document.getElementById('priceValue').innerText=`₦${parseInt(e.target.value).toLocaleString()}`; renderRoomsPublic(); });
+  document.getElementById('filterType').addEventListener('change',()=>renderRoomsPublic());
+  document.getElementById('resetFilters').onclick=()=>{ document.getElementById('filterType').value='all'; document.getElementById('priceFilter').value='100000'; document.getElementById('priceValue').innerText='₦100,000'; renderRoomsPublic(); };
+  document.getElementById('checkIn').addEventListener('change', updatePricePreviewWithDiscount); document.getElementById('checkOut').addEventListener('change', updatePricePreviewWithDiscount); document.getElementById('roomSelect').addEventListener('change', updatePricePreviewWithDiscount);
+  function initMap() { if(mapInstance) mapInstance.remove(); const coords = [9.8965, 8.8583]; mapInstance = L.map('map').setView(coords, 15); L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', { attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a>' }).addTo(mapInstance); L.marker(coords).addTo(mapInstance).bindPopup('<b>Airamin Suits</b><br>Gold Club Road, Jos').openPopup(); }
+  function refreshAll(){ renderStats(); renderRoomsPublic(); renderPublicBookings(); populateRoomSelect(); if(isAdminLoggedIn){ renderAdminRooms(); renderAdminBookings(); renderUserList(); updateRevenueDashboard(); updateOccupancyChart(); renderServiceRequestsAdmin(); } attachServiceButtons(); if(document.getElementById('map') && document.getElementById('map').offsetParent) initMap(); }
+  function showToast(msg,bg='#10b981'){ const t=document.createElement('div'); t.className=`fixed bottom-5 right-5 z-50 text-white px-4 py-2 rounded-lg shadow-xl flex items-center gap-2 toast-slide`; t.style.backgroundColor=bg; t.innerHTML=`<i class="fas fa-bell"></i> ${msg}`; document.body.appendChild(t); setTimeout(()=>t.remove(),2800); }
+  const today=new Date().toISOString().split('T')[0]; document.getElementById('checkIn').min=today; document.getElementById('checkIn').addEventListener('change',function(){ document.getElementById('checkOut').min=this.value; updatePricePreviewWithDiscount(); });
+
+  // Chat logic (unchanged)
+  const chatToggle = document.getElementById('chatToggleBtn');
+  const chatWindow = document.getElementById('chatWindow');
+  const chatClose = document.getElementById('chatCloseBtn');
+  const chatInput = document.getElementById('chatInput');
+  const chatSend = document.getElementById('chatSendBtn');
+  const chatMessagesDiv = document.getElementById('chatMessages');
+  function toggleChat(open) { if(open) { chatWindow.classList.add('open'); } else { chatWindow.classList.remove('open'); } }
+  chatToggle.addEventListener('click', () => { const isOpen = chatWindow.classList.contains('open'); toggleChat(!isOpen); });
+  chatClose.addEventListener('click', () => toggleChat(false));
+  function addChatMessage(text, sender) { const msgDiv = document.createElement('div'); msgDiv.className = `flex items-start gap-2 ${sender === 'user' ? 'justify-end' : ''}`; const bubbleClass = sender === 'user' ? 'chat-bubble-user' : 'chat-bubble-bot'; msgDiv.innerHTML = `<div class="${bubbleClass} p-2 max-w-[80%] rounded-lg text-sm">${text}</div>`; chatMessagesDiv.appendChild(msgDiv); chatMessagesDiv.scrollTop = chatMessagesDiv.scrollHeight; }
+  function showTypingIndicator() { const typingDiv = document.createElement('div'); typingDiv.id = 'typingIndicator'; typingDiv.className = 'flex items-start gap-2'; typingDiv.innerHTML = `<div class="chat-bubble-bot p-2 rounded-lg text-sm flex gap-1 typing-indicator"><span>●</span><span>●</span><span>●</span></div>`; chatMessagesDiv.appendChild(typingDiv); chatMessagesDiv.scrollTop = chatMessagesDiv.scrollHeight; }
+  function removeTypingIndicator() { const el = document.getElementById('typingIndicator'); if(el) el.remove(); }
+  async function botResponse(userMsg) {
+    const msg = userMsg.toLowerCase();
+    if (msg.includes('hello') || msg.includes('hi') || msg.includes('hey')) return "Hello! Welcome to Airamin Suits. How can I help you today? 😊";
+    if (msg.includes('room') && (msg.includes('price') || msg.includes('cost'))) return "Our rooms range from ₦15,000 (Standard) to ₦65,000+ (Presidential). Discounts for 3+ nights! Check the booking form above.";
+    if (msg.includes('amenities') || msg.includes('facilities')) return "We offer: Bar & Lounge, Fine Dining Restaurant, Spa, Swimming Pool, Air Conditioning, and Free High-Speed WiFi. Use the service buttons to request!";
+    if (msg.includes('pool')) return "Our heated infinity pool is open from 7 AM to 9 PM. Towels and refreshments available. Just click the Pool request button!";
+    if (msg.includes('spa')) return "Relax at our Spa with massages, sauna, and wellness treatments. Walk-in or book via the Spa button above.";
+    if (msg.includes('restaurant') || msg.includes('dining')) return "Our restaurant serves local & international cuisine. Breakfast 6-10am, Lunch 12-3pm, Dinner 6-11pm. Reservations recommended.";
+    if (msg.includes('wifi')) return "Yes, complimentary high-speed WiFi (1 Gbps) is available throughout the hotel. No password required for guests.";
+    if (msg.includes('ac') || msg.includes('air condition')) return "All rooms have smart AC units for your comfort. Temperature can be adjusted from your room panel.";
+    if (msg.includes('contact') || msg.includes('phone') || msg.includes('email')) return "You can reach us via the 'Contact Us' button above, call +234 123 456 7890, or email reservations@airaminsuits.com";
+    if (msg.includes('book') || msg.includes('reservation')) return "To book, select a room, dates, payment method (cash or card) and click 'Confirm & Pay'. You'll receive an e-invoice. Our assistant is here if you need help!";
+    if (msg.includes('map') || msg.includes('location')) return "We are located at Gold Club Road, after PRTV Roundabout, Rayfield, Jos. Check the map on our website for directions!";
+    if (msg.includes('thank')) return "You're very welcome! We look forward to hosting you at Airamin Suits. Anything else?";
+    return "Thank you for your message. Our team will get back to you shortly. Meanwhile, you can check room availability or use the contact form. Is there anything specific I can help with?";
+  }
+  async function handleUserMessage() { const text = chatInput.value.trim(); if (!text) return; addChatMessage(text, 'user'); chatInput.value = ''; showTypingIndicator(); setTimeout(async () => { const reply = await botResponse(text); removeTypingIndicator(); addChatMessage(reply, 'bot'); }, 800); }
+  chatSend.addEventListener('click', handleUserMessage);
+  chatInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') handleUserMessage(); });
+  
+  // Contact form modal logic
+  const contactBtn = document.getElementById('contactUsBtn');
+  const contactModal = document.getElementById('contactModal');
+  const closeContact = document.getElementById('closeContactModal');
+  contactBtn.addEventListener('click', () => contactModal.classList.remove('hidden'));
+  closeContact.addEventListener('click', () => contactModal.classList.add('hidden'));
+  document.getElementById('contactForm').addEventListener('submit', (e) => { e.preventDefault(); const name = document.getElementById('contactName').value; const email = document.getElementById('contactEmail').value; const message = document.getElementById('contactMessage').value; const statusDiv = document.getElementById('contactFormStatus'); statusDiv.classList.remove('hidden'); statusDiv.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Sending...'; setTimeout(() => { statusDiv.innerHTML = '<i class="fas fa-check-circle"></i> Message sent! We\'ll reply within 24 hours.'; statusDiv.classList.add('text-green-600'); document.getElementById('contactForm').reset(); setTimeout(() => { contactModal.classList.add('hidden'); statusDiv.classList.add('hidden'); statusDiv.classList.remove('text-green-600'); }, 2000); }, 1000); });
+
+  loadUsers(); loadData(); checkAdminAuth(); refreshAll(); window.addEventListener('resize',()=>{ if(mapInstance) mapInstance.invalidateSize(); });
+  
+  // Optional: add shadow effect on scroll for sticky header
+  window.addEventListener('scroll', () => {
+    const header = document.getElementById('mainHeader');
+    if (window.scrollY > 10) header.classList.add('shadow-lg');
+    else header.classList.remove('shadow-lg');
+  });
+</script>
+</body>
+</html>
